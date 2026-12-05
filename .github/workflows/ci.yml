@@ -1,0 +1,171 @@
+# -----------------------------------------------------------------------------
+# Integración Continua (CI) - devops-u3-api
+# Etapas: checkout -> Node 20 -> lint -> pruebas + cobertura -> SonarQube (SAST)
+#         -> Snyk (SCA dependencias) -> build Docker -> Snyk (contenedor)
+#
+# Secretos requeridos (Settings > Secrets and variables > Actions):
+#   SONAR_TOKEN     Token de SonarCloud / SonarQube
+#   SONAR_HOST_URL  https://sonarcloud.io  o la URL pública de su SonarQube
+#   SNYK_TOKEN      Token de API de Snyk (https://app.snyk.io/account)
+# Si un secreto no existe, el paso correspondiente se omite con un aviso
+# explícito en el log y en el resumen del job (el pipeline no se rompe).
+# -----------------------------------------------------------------------------
+name: CI - Build, Test & Security
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: devops-u3-app
+
+jobs:
+  build-test-scan:
+    name: Build, Test & Security Scan
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+    steps:
+      # 1. Código fuente con historial completo (SonarQube lo usa para "new code" y blame)
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 2. Node.js 20 con caché de npm
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # 3. Dependencias, linter y pruebas unitarias con cobertura
+      - name: Install dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Lint (ESLint)
+        working-directory: app
+        run: npm run lint
+
+      - name: Unit tests + coverage (Jest)
+        working-directory: app
+        run: npm test
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: app/coverage/
+          retention-days: 14
+
+      # 4. SAST - SonarQube / SonarCloud
+      - name: SonarQube - verificar configuración
+        id: sonar-check
+        run: |
+          if [ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_HOST_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "SonarQube configurado: se ejecutará el análisis en $SONAR_HOST_URL"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=SonarQube omitido::Defina los secretos SONAR_TOKEN y SONAR_HOST_URL para habilitar el análisis estático."
+            echo "### ⚠️ SonarQube omitido: faltan SONAR_TOKEN / SONAR_HOST_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: SonarQube Scan (SAST)
+        if: steps.sonar-check.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+      # 5. SCA - Snyk sobre dependencias npm
+      - name: Snyk - verificar configuración
+        id: snyk-check
+        run: |
+          if [ -n "$SNYK_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Snyk omitido::Defina el secreto SNYK_TOKEN para habilitar el análisis de dependencias y contenedor."
+            echo "### ⚠️ Snyk omitido: falta SNYK_TOKEN" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Snyk - dependencias (SCA)
+        if: steps.snyk-check.outputs.enabled == 'true'
+        uses: snyk/actions/node@master
+        continue-on-error: true   # reporta hallazgos sin bloquear; endurecer cuando el equipo madure
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: >-
+            --file=app/package.json
+            --severity-threshold=high
+            --json-file-output=snyk-deps-report.json
+
+      # 6. Validación de construcción de la imagen Docker
+      - name: Docker build
+        run: |
+          docker build \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t ${{ env.IMAGE_NAME }}:${{ github.sha }} \
+            -t ${{ env.IMAGE_NAME }}:ci .
+
+      - name: Smoke test de la imagen
+        run: |
+          docker run -d --name smoke -p 3000:3000 ${{ env.IMAGE_NAME }}:ci
+          for i in $(seq 1 15); do
+            curl -fsS http://localhost:3000/health && break
+            sleep 1
+          done
+          curl -fsS http://localhost:3000/metrics | grep -q http_requests_total
+          docker rm -f smoke
+
+      - name: Snyk - imagen de contenedor
+        if: steps.snyk-check.outputs.enabled == 'true'
+        uses: snyk/actions/docker@master
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          image: ${{ env.IMAGE_NAME }}:ci
+          args: >-
+            --file=Dockerfile
+            --severity-threshold=high
+            --json-file-output=snyk-container-report.json
+
+      - name: Upload security reports
+        if: always() && steps.snyk-check.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: snyk-reports
+          path: snyk-*-report.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Resumen del pipeline
+        if: always()
+        run: |
+          {
+            echo "## Resumen CI - devops-u3-api"
+            echo "| Etapa | Estado |"
+            echo "|---|---|"
+            echo "| Estado general del job | ${{ job.status }} |"
+            echo "| SonarQube (SAST) | ${{ steps.sonar-check.outputs.enabled == 'true' && '✅ ejecutado' || '⏭️ omitido' }} |"
+            echo "| Snyk (SCA + contenedor) | ${{ steps.snyk-check.outputs.enabled == 'true' && '✅ ejecutado (ver artefacto snyk-reports)' || '⏭️ omitido' }} |"
+            echo "| Docker build + smoke test | ver pasos del job |"
+          } >> "$GITHUB_STEP_SUMMARY"

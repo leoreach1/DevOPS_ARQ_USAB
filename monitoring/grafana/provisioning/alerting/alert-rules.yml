@@ -1,0 +1,99 @@
+# -----------------------------------------------------------------------------
+# Alertas de Grafana provisionadas automáticamente (Grafana Unified Alerting)
+# Visibles en Grafana > Alerting > Alert rules > carpeta "DevOps U3"
+#   - HighMemoryUsageAlert: memoria residente de la app > 200 MB
+#   - InstanceDownAlert:    algún target de la app reporta up == 0
+# -----------------------------------------------------------------------------
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: devops-u3-alerts
+    folder: DevOps U3
+    interval: 1m
+    rules:
+      - uid: devops-u3-high-memory
+        title: HighMemoryUsageAlert
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus-ds
+            model:
+              refId: A
+              expr: max by (instance, job) (process_resident_memory_bytes{app="devops-u3-app"}) / 1024 / 1024
+              instant: true
+              intervalMs: 15000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [200]
+        noDataState: NoData
+        execErrState: Error
+        for: 1m
+        isPaused: false
+        labels:
+          severity: warning
+          service: devops-u3-app
+        annotations:
+          summary: Memoria residente de devops-u3-app superior a 200 MB
+          description: "La instancia {{ $labels.instance }} usa {{ $values.B }} MB (umbral 200 MB, límite del Pod 256Mi)."
+
+      - uid: devops-u3-instance-down
+        title: InstanceDownAlert
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus-ds
+            model:
+              refId: A
+              expr: up{job=~"devops-u3-app.*|kubernetes-pods"}
+              instant: true
+              intervalMs: 15000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        noDataState: Alerting
+        execErrState: Error
+        for: 1m
+        isPaused: false
+        labels:
+          severity: critical
+          service: devops-u3-app
+        annotations:
+          summary: Instancia de devops-u3-app caída (up == 0)
+          description: "El target {{ $labels.instance }} del job {{ $labels.job }} no responde."
