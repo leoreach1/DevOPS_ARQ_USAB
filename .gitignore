@@ -1,0 +1,21 @@
+# Dependencias y artefactos de Node
+node_modules/
+app/coverage/
+npm-debug.log*
+.npm/
+
+# Reportes de seguridad generados localmente
+snyk-*-report.json
+.scannerwork/
+
+# Entorno y secretos (nunca versionar tokens)
+.env
+.env.*
+*.pem
+kubeconfig*
+
+# SO / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
