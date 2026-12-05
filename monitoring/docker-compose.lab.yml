@@ -1,0 +1,110 @@
+# -----------------------------------------------------------------------------
+# Laboratorio U3 - entorno local completo con un solo comando (desde la raíz del repo):
+#   docker compose -f monitoring/docker-compose.lab.yml up -d --build
+#
+#   App         http://localhost:3000   (/, /health, /metrics, /api/items)
+#   Jenkins     http://localhost:8080   (clave inicial: ver README)
+#   SonarQube   http://localhost:9000   (admin / admin -> pide cambio)
+#   Prometheus  http://localhost:9090
+#   Grafana     http://localhost:3001   (admin / admin123)
+#
+# Requisitos: Docker Desktop (o Docker Engine + Compose v2) con >= 6 GB de RAM.
+# En Linux, SonarQube puede requerir: sudo sysctl -w vm.max_map_count=262144
+# -----------------------------------------------------------------------------
+name: devops-u3-lab
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: devops-u3-app:local
+    container_name: devops-u3-app
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    networks: [lab]
+
+  jenkins:
+    build:
+      context: ./jenkins
+    image: devops-u3-jenkins:lts
+    container_name: devops-u3-jenkins
+    # root solo para poder usar el socket Docker del host en este laboratorio local.
+    # En producción use agentes dedicados o Docker-in-Docker con TLS.
+    user: root
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    environment:
+      - JAVA_OPTS=-Djenkins.install.runSetupWizard=true
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    networks: [lab]
+
+  sonarqube:
+    image: sonarqube:community
+    container_name: devops-u3-sonarqube
+    ports:
+      - "9000:9000"
+    environment:
+      - SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    restart: unless-stopped
+    networks: [lab]
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: devops-u3-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+      - prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on: [app]
+    restart: unless-stopped
+    networks: [lab]
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: devops-u3-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/devops-u3-dashboard.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on: [prometheus]
+    restart: unless-stopped
+    networks: [lab]
+
+networks:
+  lab:
+    name: devops-u3-lab
+
+volumes:
+  jenkins_home:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  prometheus_data:
+  grafana_data:

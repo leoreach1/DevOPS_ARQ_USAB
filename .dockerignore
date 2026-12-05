@@ -1,0 +1,13 @@
+**/node_modules
+**/coverage
+**/npm-debug.log
+.git
+.github
+docs
+k8s
+monitoring
+scripts
+*.md
+Jenkinsfile
+sonar-project.properties
+snyk-report*
