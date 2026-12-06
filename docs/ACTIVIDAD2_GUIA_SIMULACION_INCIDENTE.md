@@ -86,8 +86,10 @@ Abra **tres terminales Git Bash** en VS Code (Terminal → New Terminal → perf
 
 ## Fase 2 · El cambio entra por CI (10 min)
 
-1. Subir la rama del incidente (T3):
+1. Subir primero `Dev` (trae esta guía y el script) y luego la rama del
+   incidente (T3). En ese orden, el PR muestra **solo** el commit de la fuga:
    ```bash
+   git push origin Dev
    git push -u origin incident/memory-leak
    ```
 2. En GitHub, crear un **pull request** `incident/memory-leak` → `Dev`.
