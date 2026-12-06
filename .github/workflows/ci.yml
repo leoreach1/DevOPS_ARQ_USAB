@@ -14,9 +14,9 @@ name: CI - Build, Test & Security
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, Dev, develop]
   pull_request:
-    branches: [main, develop]
+    branches: [main, Dev, develop]
   workflow_dispatch:
 
 permissions:

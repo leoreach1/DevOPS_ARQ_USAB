@@ -5,8 +5,8 @@
 | **Proyecto** | DevOPS_ARQ_USAB · `devops-u3-api` v1.0.0 |
 | **Herramientas** | SonarQube/SonarCloud (SAST) · Snyk (SCA de dependencias y contenedor) · `npm audit` (línea base) |
 | **Alcance** | `app/src`, `app/package.json` / `package-lock.json`, imagen `devops-u3-app` (`node:20-alpine`), manifiestos `k8s/` |
-| **Fecha del análisis** | _[dd/mm/aaaa]_ |
-| **Ejecución CI de referencia** | _[enlace a la ejecución de GitHub Actions]_ |
+| **Fecha del análisis** | 06/12/2026 |
+| **Ejecución CI de referencia** | [Pull request #3 `Dev` → `main`](https://github.com/leoreach1/DevOPS_ARQ_USAB/actions/runs/47604666111) y [push a `main` tras el merge](https://github.com/leoreach1/DevOPS_ARQ_USAB/actions/runs/47605049137), ambas exitosas · Jenkins `devops-u3` build #4 (imagen `leoreach1/devops-u3-app:4`) |
 
 ---
 
@@ -14,13 +14,13 @@
 
 | Indicador | Resultado |
 |---|---|
-| Vulnerabilidades en dependencias de **producción** | **0** (línea base `npm audit`, 79 paquetes) · Snyk: _[completar]_ |
+| Vulnerabilidades en dependencias de **producción** | **0** (línea base `npm audit`, 79 paquetes) · Snyk: **0** (72 dependencias analizadas dentro de la imagen, sin rutas vulnerables) |
 | Vulnerabilidades en dependencias de **desarrollo** | 22 paquetes afectados, severidad **moderada**, todas originadas en un único aviso (`glob`, GHSA-c6wh-w8c3-cv3g) |
-| Quality Gate SonarQube | _[Passed / Failed]_ |
-| Bugs / Vulnerabilidades / Security Hotspots (Sonar) | _[n] / [n] / [n]_ |
-| Cobertura de pruebas | 85,4 % de líneas (Jest, 8 pruebas) |
-| Imagen de contenedor (Snyk container) | _[n críticas / n altas / n medias / n bajas]_ |
-| **Riesgo global** | **Bajo**: ninguna vulnerabilidad alcanza el artefacto desplegado; los hallazgos se concentran en herramientas de desarrollo que no viajan en la imagen |
+| Quality Gate SonarQube | **Passed** en el pull request #3 (*Sonar way*). En `main` figura *Not computed* por ser su primer análisis |
+| Bugs / Vulnerabilidades / Security Hotspots (Sonar) | **0 / 0 / 0** · calificación A en fiabilidad, seguridad y mantenibilidad |
+| Cobertura de pruebas | 85,4 % de líneas y 83,3 % de ramas (Jest, 8 pruebas); 85,2 % global en SonarQube Cloud |
+| Imagen de contenedor (Snyk container) | Imagen base `node:20-alpine`: **1 crítica / 10 altas / 3 medias / 42 bajas** (56). Además, el `npm` que trae la imagen (`npm@10.8.2`) arrastra 39 vulnerabilidades (2 críticas, 37 altas) |
+| **Riesgo global** | **Medio**: el código propio y sus dependencias están limpios, pero la imagen desplegada hereda vulnerabilidades críticas y altas del runtime Node.js 20 y del `npm` incluido en la imagen base. Se corrigen cambiando de imagen base y quitando `npm` de la imagen final (R10 y R11) |
 
 ## 2. Metodología
 
@@ -42,16 +42,19 @@
 
 ## 3. Resultados SAST: SonarQube
 
-> Complete con los valores del dashboard del proyecto (captura en la Figura 10 del documento técnico).
+Resultados de SonarQube Cloud sobre `main` (85 líneas de código, análisis del 06/12/2026; Figuras 4b y 10 del documento técnico). Jenkins ejecuta el mismo análisis contra el SonarQube local en la etapa 2.1, que terminó correctamente en el build #4.
 
 | Dimensión | Calificación | Hallazgos | Observación |
 |---|---|---|---|
-| Fiabilidad (bugs) | _[A-E]_ | _[n]_ | |
-| Seguridad (vulnerabilidades) | _[A-E]_ | _[n]_ | |
-| Security Hotspots revisados | _[%]_ | _[n]_ | |
-| Mantenibilidad (code smells) | _[A-E]_ | _[n]_ | Deuda técnica: _[min]_ |
-| Duplicación | — | _[%]_ | |
-| Cobertura | — | _[%]_ | Local: 85,4 % líneas / 83,3 % ramas |
+| Fiabilidad (bugs) | **A** | 0 | |
+| Seguridad (vulnerabilidades) | **A** | 0 | |
+| Security Hotspots revisados | 100 % | 0 | No se detectaron hotspots |
+| Mantenibilidad (code smells) | **A** | 0 | Deuda técnica: 0 min |
+| Duplicación | — | 0,0 % | Sobre 133 líneas |
+| Cobertura | — | 85,2 % | 48 líneas por cubrir. Local: 85,4 % líneas / 83,3 % ramas |
+| Riesgos de dependencias (Sonar SCA) | **B** | 7 | Coinciden con los avisos de devDependencies descritos en la sección 4.1, que no viajan en la imagen |
+
+**Quality Gate:** *Passed* en el pull request #3: 0 issues nuevos, 0 hotspots, 85,2 % de cobertura y 0,0 % de duplicación en el código nuevo.
 
 **Controles preventivos aplicados en el código** (reducen hallazgos típicos de SAST):
 
@@ -63,9 +66,7 @@
 | Cardinalidad no acotada en métricas (DoS del sistema de monitoreo) | Etiqueta `route` basada en la ruta declarada, no en la URL | `app/src/app.js` |
 | Inyección vía datos de usuario | La API no procesa entrada del usuario ni accede a sistemas externos | — |
 
-**Hallazgos esperables** a revisar en SonarQube:
-- *Security hotspot*: Express sin cabeceras de seguridad HTTP (CSP, HSTS, etc.). Ver recomendación R3.
-- *Security hotspot*: servidor HTTP sin TLS. Mitigado porque en Kubernetes la terminación TLS corresponde al Ingress o al balanceador. Marcar como *Safe* con esa justificación.
+**Hallazgos que se esperaban y no aparecieron:** SonarQube Cloud no marcó como hotspot la ausencia de cabeceras de seguridad HTTP ni el servidor sin TLS. Aun así, se mantienen como mejoras: cabeceras con `helmet` (R3) y TLS terminado en el Ingress o el balanceador de Kubernetes.
 
 ## 4. Resultados SCA: Snyk (dependencias)
 
@@ -88,19 +89,50 @@
 | Explotabilidad en este proyecto | **Muy baja**: solo se ejecuta en máquinas de desarrollo o CI, sobre rutas controladas por el propio repositorio, y **no se incluye en la imagen** (`npm ci --omit=dev`) |
 
 ### 4.2 Resultados de Snyk en el pipeline
-> Pegue aquí el resumen del paso **Snyk - dependencias (SCA)** o del artefacto `snyk-reports/snyk-deps-report.json` (Figura 11).
+Snyk analiza las dependencias de la aplicación en dos puntos: el paso **Snyk - dependencias (SCA)** de GitHub Actions (`--file=app/package.json`, umbral *high*) y el análisis de la imagen, que revisa los `node_modules` que realmente se despliegan (Figura 11).
+
+| Proyecto analizado | Dependencias | Críticas | Altas | Medias | Bajas | Resultado |
+|---|---|---|---|---|---|---|
+| `devops-u3-api` (dependencias de producción dentro de la imagen) | 72 | 0 | 0 | 0 | 0 | *Tested 72 dependencies for known issues, no vulnerable paths found* |
 
 | ID Snyk | Paquete | Severidad | Introducido por | Versión que corrige | Estado |
 |---|---|---|---|---|---|
-| _[SNYK-JS-…]_ | | | | | _[Abierto / Corregido / Aceptado]_ |
+| — | — | — | — | — | Sin hallazgos en las dependencias de la aplicación |
+
+> Las vulnerabilidades de `npm` que aparecen en el mismo reporte no pertenecen a las dependencias del proyecto: vienen con la imagen base y se analizan en la sección 5.
 
 ## 5. Resultados del análisis de contenedor: Snyk
 
-> Pegue el resumen del paso **Snyk - imagen de contenedor** o de la etapa 4 de Jenkins (`snyk-container-report.json`, Figura 12).
+Fuentes: paso **Snyk - imagen de contenedor** de GitHub Actions (imagen `devops-u3-app:ci`) y etapa 4 de Jenkins, build #4 (`snyk-container-report.json` sobre `leoreach1/devops-u3-app:4`). Las dos fuentes coinciden. Ver Figuras 12a y 12b del documento técnico.
+
+**5.1 Imagen base (sistema operativo y runtime)**
 
 | Imagen base | Paquetes SO | Críticas | Altas | Medias | Bajas | Imagen base recomendada por Snyk |
 |---|---|---|---|---|---|---|
-| `node:20-alpine` | _[n]_ | _[n]_ | _[n]_ | _[n]_ | _[n]_ | _[sugerencia]_ |
+| `node:20-alpine` (Alpine Linux 3.23) | 18 | 1 | 10 | 3 | 42 | `node:26.13.1-alpine`: 14 vulnerabilidades, todas bajas |
+
+Con el umbral *high*, Snyk reporta 10 hallazgos, todos en el binario `node@20.20.2` e introducidos por la capa base (*Introduced by your base image*):
+
+| Severidad | Vulnerabilidad (ejemplos) | Versiones que corrigen |
+|---|---|---|
+| Crítica (1) | Use After Free (SNYK-UPSTREAM-NODE-22469231) | Node.js 22.23.5, 24.22.3 y 26.13.1 |
+| Alta (9) | Reachable Assertion, Use After Free, Improper Authentication, Improper Certificate Validation, NULL Pointer Dereference, Missing Release of Memory, Allocation of Resources Without Limits | Las mismas |
+
+**5.2 `npm` incluido en la imagen base**
+
+La imagen `node:20-alpine` trae instalado `npm@10.8.2` en `/usr/local/lib/node_modules`. La aplicación no lo usa en tiempo de ejecución (arranca con `node src/app.js`), pero sus dependencias quedan en la imagen:
+
+| Paquete vulnerable | Críticas | Altas | Corrige en |
+|---|---|---|---|
+| `tar@6.2.1` | 0 | 20 | 7.5.x |
+| `brace-expansion@2.0.1` | 0 | 6 | 2.0.3 |
+| `cross-spawn@7.0.3` | 2 | 1 | 7.1.1 |
+| `minimatch@9.0.5` | 0 | 3 | Versiones parcheadas de cada rama |
+| `postcss-selector-parser@6.1.0` | 0 | 2 | 6.1.6 |
+| `glob@10.4.2`, `http-cache-semantics@4.1.1`, `pacote@18.0.6`, `sigstore@2.3.1`, `@sigstore/verify@1.2.1` | 0 | 5 | Varias |
+| **Total** (188 dependencias analizadas) | **2** | **37** | Snyk: *Upgrade npm@10.8.2 to npm@11.6.4* |
+
+**Explotabilidad:** baja en este despliegue. `npm` no se ejecuta en el contenedor, el proceso corre como usuario sin privilegios, el sistema de archivos es de solo lectura y no tiene capabilities. Las vulnerabilidades del binario `node` sí afectan al proceso en ejecución, por eso R10 es prioritaria.
 
 **Endurecimiento aplicado a la imagen**: build multi-stage (sin compiladores, caché npm ni devDependencies), `apk upgrade --no-cache` para aplicar parches del sistema base, ejecución como usuario `node` (UID 1000), `HEALTHCHECK` y `.dockerignore` para no copiar `.git`, reportes ni secretos.
 
@@ -130,8 +162,14 @@
 | R6 | Media | **Segmentación de red** | Medio | `NetworkPolicy` que solo permita ingreso al puerto 3000 desde el Ingress y desde Prometheus |
 | R7 | Baja | **Cadena de suministro** | Medio | Referenciar la imagen por digest (`@sha256:…`), firmarla con Cosign y generar SBOM (`snyk sbom` o Syft) |
 | R8 | Baja | **Proteger `/metrics`** | Bajo | Exponer métricas en un puerto interno distinto o restringirlo mediante NetworkPolicy para no revelar información operativa |
+| R10 | **Alta** | **Actualizar la imagen base de Node.js** | Bajo | Cambiar `node:20-alpine` por `node:26-alpine` en las dos etapas del `Dockerfile`. Es la LTS activa y la opción que recomienda Snyk: deja 14 vulnerabilidades, todas bajas. Si se prefiere un salto menor, `node:24-alpine` (LTS en mantenimiento) también corrige las 11 críticas y altas a partir de la 24.22.3. Ejecutar las pruebas y el smoke test del CI para validar el cambio de versión mayor |
+| R11 | **Alta** | **Quitar `npm` de la imagen final** | Bajo | En la etapa `runtime` del `Dockerfile`, añadir `RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx`. Elimina las 39 vulnerabilidades de la sección 5.2 y reduce el tamaño de la imagen |
 | R9 | Baja | **Gestión de secretos** | Medio | Migrar credenciales de Jenkins a un *vault* (HashiCorp Vault o un gestor de la nube) con rotación periódica |
 
 ## 8. Conclusión
 
-El artefacto que llega a producción no presenta vulnerabilidades conocidas en sus dependencias según la línea base. El único hallazgo (moderado) afecta exclusivamente a herramientas de desarrollo y no está presente en la imagen. Los controles de SAST, SCA y contenedor se ejecutan automáticamente en cada cambio y dejan reportes trazables como artefactos del pipeline. La prioridad siguiente es pasar de un modelo **informativo** a uno **preventivo** (R2, R4) y reforzar la cadena de suministro (R7).
+El código propio está limpio: SonarQube Cloud reporta 0 bugs, 0 vulnerabilidades, 0 hotspots y calificación A en todas las dimensiones, con el Quality Gate aprobado. Las 72 dependencias de producción tampoco tienen vulnerabilidades conocidas. Los avisos moderados de desarrollo no viajan en la imagen.
+
+El riesgo está en la **imagen base**. `node:20-alpine` aporta 1 vulnerabilidad crítica y 10 altas en el runtime de Node.js, y su `npm` incluido suma 39 más. Este hallazgo muestra el valor del análisis de contenedor: sin él, la línea base de `npm audit` habría dado una falsa sensación de seguridad. La corrección es barata (R10 y R11) y el propio pipeline la validaría en la siguiente ejecución.
+
+Los controles de SAST, SCA y contenedor se ejecutan automáticamente en cada cambio, en GitHub Actions y en Jenkins, y dejan reportes trazables como artefactos. Las prioridades siguientes son: actualizar la imagen base (R10, R11), pasar de un modelo **informativo** a uno **preventivo** (R2, R4) y reforzar la cadena de suministro (R7).
