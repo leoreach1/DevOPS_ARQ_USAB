@@ -1,0 +1,35 @@
+# -----------------------------------------------------------------------------
+# Reglas de alerta nativas de Prometheus (complementan las alertas de Grafana).
+# Visibles en http://localhost:9090/alerts
+# -----------------------------------------------------------------------------
+groups:
+  - name: devops-u3-app
+    rules:
+      - alert: InstanceDown
+        expr: up{job=~"devops-u3-app.*|kubernetes-pods"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Instancia {{ $labels.instance }} caída"
+          description: "El target {{ $labels.instance }} del job {{ $labels.job }} no responde desde hace más de 1 minuto."
+
+      - alert: HighMemoryUsage
+        expr: process_resident_memory_bytes{app="devops-u3-app"} > 200 * 1024 * 1024
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memoria alta en {{ $labels.instance }}"
+          description: "La memoria residente es {{ $value | humanize1024 }}B (> 200 MiB). El límite del Pod es 256Mi: riesgo de OOMKill."
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (instance) (rate(http_requests_total{status_code=~"5.."}[5m]))
+            / clamp_min(sum by (instance) (rate(http_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tasa de errores 5xx > 5 % en {{ $labels.instance }}"
+          description: "Más del 5 % de las peticiones están fallando con errores de servidor."
