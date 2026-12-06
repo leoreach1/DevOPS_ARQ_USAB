@@ -6,9 +6,9 @@
 | **Programa** | Maestría en Arquitectura de Software · Universidad de La Sabana |
 | **Unidad** | 3. Ecosistema DevOps: herramientas para CI/CD y monitoreo |
 | **Actividad** | 1. Laboratorio técnico (evaluativa, individual) |
-| **Estudiante** | _[Nombre completo]_ |
+| **Estudiante** | Leonardo Fabio Jejen Diaz |
 | **Repositorio** | https://github.com/leoreach1/DevOPS_ARQ_USAB |
-| **Fecha** | _[dd/mm/aaaa]_ |
+| **Fecha** | 06/12/2026 |
 
 ---
 
@@ -94,7 +94,7 @@ sequenceDiagram
   participant HUB as DockerHub
   participant K8S as Kubernetes
   participant PR as Prometheus/Grafana
-  Dev->>GH: git push / pull request (main, develop)
+  Dev->>GH: git push / pull request (main, Dev)
   GH->>GA: dispara ci.yml
   GA->>GA: npm ci · lint · test (lcov)
   GA->>SQ: análisis estático + cobertura
@@ -150,8 +150,8 @@ Decisiones de diseño:
 - **Etapas de seguridad no bloqueantes, pero visibles**: `catchError(stageResult: 'UNSTABLE')` marca la etapa en amarillo sin detener la entrega. Es el punto de partida recomendado mientras el equipo calibra umbrales (ver §8).
 
 ### 3.3 Estrategia de ramas
-- `develop`: integración diaria. Cada push ejecuta CI.
-- `main`: rama liberable. Los PR desde `develop` deben pasar CI (se recomienda una regla de *branch protection* que exija el check **CI - Build, Test & Security**). Tras el merge, Jenkins entrega a Kubernetes.
+- `Dev`: integración diaria. Cada push ejecuta CI.
+- `main`: rama liberable. Los PR desde `Dev` deben pasar CI (se recomienda una regla de *branch protection* que exija el check **CI - Build, Test & Security**). Tras el merge, Jenkins entrega a Kubernetes.
 
 ## 4. Herramientas utilizadas y justificación
 
@@ -233,61 +233,110 @@ El umbral de 200 MB se eligió frente al límite de 256 Mi del Pod: deja cerca d
 
 ## 7. Evidencias
 
-> Instrucciones: reemplace cada marcador por la captura correspondiente (`![Figura N](evidencias/figN.png)`) guardada en `docs/evidencias/`.
+Las capturas se tomaron el 5 y el 6 de diciembre de 2026 sobre el entorno local (Docker Desktop con Kubernetes) y sobre GitHub, SonarQube Cloud y Snyk. Están guardadas en `docs/evidencias/`.
 
 ### 7.1 Repositorio
-**[INSERTAR CAPTURA AQUÍ: página principal del repositorio en GitHub con la estructura de carpetas y el badge de CI en verde]**
-*Figura 1. Estructura del repositorio DevOPS_ARQ_USAB: código fuente (`app/`), pipelines (`ci.yml`, `Jenkinsfile`), manifiestos (`k8s/`), monitoreo (`monitoring/`) y documentación (`docs/`).*
+![Figura 1](evidencias/fig1.png)
+
+*Figura 1. Estructura del repositorio DevOPS_ARQ_USAB: código fuente (`app/`), pipelines (`.github/`, `Jenkinsfile`), manifiestos (`k8s/`), monitoreo (`monitoring/`), scripts y documentación (`docs/`).*
 
 ### 7.2 Integración continua (GitHub Actions)
-**[INSERTAR CAPTURA AQUÍ: pestaña Actions con una ejecución exitosa de "CI - Build, Test & Security" mostrando todos los pasos en verde]**
-*Figura 2. Ejecución del pipeline de CI disparada por `push` a `main`: lint, pruebas con cobertura, SonarQube, Snyk, build de imagen y smoke test.*
+![Figura 2](evidencias/fig2.png)
 
-**[INSERTAR CAPTURA AQUÍ: Job Summary del workflow con la tabla de resumen y la sección de artefactos (coverage-report, snyk-reports)]**
-*Figura 3. Resumen del job y artefactos publicados: reporte de cobertura y reportes JSON de Snyk.*
+*Figura 2. Ejecución exitosa del job **Build, Test & Security Scan** (2 min 18 s), disparada por el pull request #3: lint, pruebas con cobertura, SonarQube, Snyk de dependencias, build de imagen, smoke test, Snyk de contenedor y publicación de reportes.*
 
-**[INSERTAR CAPTURA AQUÍ: pull request con el check de CI ejecutado]**
-*Figura 4. Validación automática en un pull request de `develop` a `main`. El check bloquea el merge si falla.*
+![Figura 3](evidencias/fig3.png)
+
+*Figura 3. Pruebas unitarias con Jest: 8 de 8 pruebas aprobadas y cobertura de líneas del 85,41 %. El pipeline de CI ejecuta este mismo paso y publica el reporte `lcov` como artefacto.*
+
+![Figura 4a](evidencias/fig4a.png)
+
+*Figura 4a. Pull request de `Dev` a `main` con los checks de CI completados en verde y el estado **Ready to merge**.*
+
+![Figura 4b](evidencias/fig4b.png)
+
+*Figura 4b. Comentario automático de SonarQube Cloud en el mismo pull request: **Quality Gate passed**, 0 issues nuevos, 0 security hotspots y 85,2 % de cobertura en el código nuevo.*
 
 ### 7.3 Entrega continua (Jenkins)
-**[INSERTAR CAPTURA AQUÍ: Stage View del job en Jenkins con las etapas 1 a 6 en verde]**
-*Figura 5. Pipeline declarativo de Jenkins: clonación, pruebas, SonarQube, build de imagen, auditoría Snyk, publicación en DockerHub y despliegue en Kubernetes.*
+![Figura 5](evidencias/fig5.png)
 
-**[INSERTAR CAPTURA AQUÍ: Console Output de la etapa 6 con `rollout status ... successfully rolled out` y el listado de pods]**
-*Figura 6. Despliegue completado: el Deployment `devops-u3-app` alcanza 2/2 réplicas listas con la imagen `:BUILD_NUMBER`.*
+*Figura 5. Stage View del pipeline `devops-u3` en Jenkins. La ejecución #4 completa las 6 etapas: clonación, pruebas, SonarQube, build de imagen, auditoría Snyk (amarilla: encontró vulnerabilidades en la imagen base y no detiene la entrega), publicación en DockerHub y despliegue en Kubernetes. Las ejecuciones #1 a #3 muestran los fallos de configuración de credenciales que se corrigieron durante la puesta en marcha.*
 
-**[INSERTAR CAPTURA AQUÍ: repositorio en DockerHub con los tags publicados]**
-*Figura 7. Imagen publicada en DockerHub con etiqueta inmutable por build y `latest`.*
+![Figura 6](evidencias/fig6.png)
+
+*Figura 6. Console Output de la etapa 6: el Deployment `devops-u3-app` alcanza 2/2 réplicas con la imagen versionada `leoreach1/devops-u3-app:4`. Los Pods nuevos reemplazan a los anteriores (estado `Terminating`) gracias a la estrategia *RollingUpdate*.*
+
+![Figura 7](evidencias/fig7.png)
+
+*Figura 7. Repositorio `leoreach1/devops-u3-app` en DockerHub: cada ejecución de Jenkins publica una etiqueta inmutable con su número de build (`3`, `4`) y actualiza `latest`. Las etiquetas `4` y `latest` comparten el mismo digest (`c6bdb98d0ea1`), es decir, son la misma imagen.*
 
 ### 7.4 Kubernetes
-**[INSERTAR CAPTURA AQUÍ: salida de `kubectl get deploy,pods,svc -l app=devops-u3-app -o wide`]**
-*Figura 8. Recursos desplegados: Deployment con 2 Pods `Running` y Service `NodePort` 80:30080.*
+![Figura 8](evidencias/fig8.png)
 
-**[INSERTAR CAPTURA AQUÍ: navegador o `curl` contra `http://localhost:30080/` y `/health`]**
-*Figura 9. La aplicación responde a través del Service NodePort.*
+*Figura 8. Recursos desplegados en el clúster de Docker Desktop: Deployment con 2/2 réplicas, 2 Pods en estado `Running` y Service `NodePort` 80:30080.*
+
+![Figura 9a](evidencias/fig9a.png)
+
+![Figura 9b](evidencias/fig9b.png)
+
+*Figura 9. La aplicación desplegada en Kubernetes responde a través del Service en el puerto 30080: `/health` devuelve `{"status":"UP"}` (9a) y la raíz devuelve el servicio `devops-u3-api` v1.0.0 en estado `running` (9b). En el clúster de Docker Desktop el puerto se expone al host con `kubectl port-forward svc/devops-u3-service 30080:80`.*
 
 ### 7.5 Seguridad
-**[INSERTAR CAPTURA AQUÍ: dashboard del proyecto en SonarQube/SonarCloud con Quality Gate, bugs, vulnerabilidades, hotspots y cobertura]**
-*Figura 10. Resultado del análisis estático: estado del Quality Gate y métricas de fiabilidad, seguridad, mantenibilidad y cobertura (~85 %).*
+![Figura 10](evidencias/fig10.png)
 
-**[INSERTAR CAPTURA AQUÍ: proyecto en Snyk (app.snyk.io) o log del paso Snyk con el resumen de dependencias analizadas]**
-*Figura 11. Análisis de composición (SCA): vulnerabilidades por severidad en dependencias directas y transitivas.*
+*Figura 10. Resultado del análisis estático en SonarQube Cloud sobre `main`: calificación A en seguridad, fiabilidad y mantenibilidad, 0 issues abiertos, 0 security hotspots, cobertura del 85,2 % y 0,0 % de duplicación. El Quality Gate de la rama figura como *Not computed* porque es su primer análisis; en el pull request el Quality Gate resultó **passed** (Figura 4b).*
 
-**[INSERTAR CAPTURA AQUÍ: resultado de `snyk container test` sobre la imagen]**
-*Figura 12. Análisis de la imagen de contenedor: vulnerabilidades del sistema base `node:20-alpine`.*
+![Figura 11](evidencias/fig11.png)
+
+*Figura 11. Análisis de composición (SCA) con Snyk: las 72 dependencias de la aplicación no presentan rutas vulnerables. Las 39 vulnerabilidades que aparecen debajo pertenecen al `npm` que trae instalado la imagen base (`npm@10.8.2`), no a las dependencias del proyecto.*
+
+![Figura 12a](evidencias/fig12a.png)
+
+*Figura 12a. Análisis de la imagen de contenedor con Snyk: la imagen base `node:20-alpine` (Alpine Linux 3.23) presenta 56 vulnerabilidades: 1 crítica, 10 altas, 3 medias y 42 bajas, todas introducidas por la capa base.*
+
+![Figura 12b](evidencias/fig12b.png)
+
+*Figura 12b. Detalle de las vulnerabilidades del binario `node@20.20.2`. Snyk indica que se corrigen en las versiones 22.23.5, 24.22.3 y 26.13.1 de Node.js.*
 
 ### 7.6 Monitoreo
-**[INSERTAR CAPTURA AQUÍ: Prometheus > Status > Targets con los jobs en estado UP]**
-*Figura 13. Targets de Prometheus: auto-monitoreo, app en docker compose y app en Kubernetes con estado UP.*
+![Figura 13](evidencias/fig13.png)
 
-**[INSERTAR CAPTURA AQUÍ: dashboard "DevOps U3 - devops-u3-app" en Grafana con tráfico generado]**
-*Figura 14. Dashboard de Grafana: estado de la aplicación, Pods activos, tasa de peticiones, latencia p95, CPU y memoria.*
+*Figura 13. Targets de Prometheus: los tres jobs están en estado UP (1/1): la aplicación en Kubernetes (`devops-u3-app-k8s`), la aplicación en docker compose (`devops-u3-app-local`) y el auto-monitoreo de Prometheus.*
 
-**[INSERTAR CAPTURA AQUÍ: Grafana > Alerting > Alert rules con HighMemoryUsageAlert e InstanceDownAlert]**
-*Figura 15. Reglas de alerta provisionadas como código. Se muestra el estado Normal o Firing de cada una.*
+![Figura 14](evidencias/fig14.png)
 
-**[INSERTAR CAPTURA AQUÍ: salida de `./scripts/verify-lab.sh` con todos los chequeos en verde]**
-*Figura 16. Verificación automatizada del laboratorio: todos los servicios responden HTTP 200.*
+*Figura 14. Dashboard de Grafana con tráfico generado: las dos instancias de la aplicación (Kubernetes y docker compose) en estado UP, 382 peticiones en la última hora, tasa de peticiones por ruta (incluidas las respuestas 404), latencia p95, uso de CPU y memoria residente de Node.js.*
+
+![Figura 15a](evidencias/fig15a.png)
+
+*Figura 15a. Reglas de alerta provisionadas como código, las 5 en estado **Normal**: 2 reglas de Grafana en la carpeta `DevOps U3 › devops-u3-alerts` (marcadas como *Provisioned*) y 3 reglas de Prometheus cargadas desde `/etc/prometheus/alert.rules.yml`.*
+
+![Figura 15b](evidencias/fig15b.png)
+
+*Figura 15b. `InstanceDown` (severidad *critical*): se dispara cuando un target de la aplicación deja de responder (`up == 0`) durante más de 1 minuto.*
+
+![Figura 15c](evidencias/fig15c.png)
+
+*Figura 15c. `HighMemoryUsage` (severidad *warning*): se dispara cuando la memoria residente supera 200 MiB, antes de alcanzar el límite de 256 Mi del Pod y evitar un OOMKill.*
+
+![Figura 15d](evidencias/fig15d.png)
+
+*Figura 15d. `HighErrorRate` (severidad *warning*): se dispara cuando más del 5 % de las peticiones de una instancia terminan en error 5xx durante 5 minutos.*
+
+![Figura 16](evidencias/fig16.png)
+
+*Figura 16. Verificación automatizada del laboratorio con `scripts/verify-lab.sh`: 11 chequeos correctos y 0 fallidos (aplicación, Jenkins, SonarQube, Prometheus y Grafana). La advertencia de Kubernetes corresponde a una ejecución previa a su activación.*
+
+### 7.7 Anexo: capturas complementarias
+
+| Anexo | Captura | Qué muestra |
+|---|---|---|
+| A1 | ![A1](evidencias/anexo-a1-compose.png) | Laboratorio levantado con `docker compose`: 7/7 servicios en ejecución |
+| A2 | ![A2](evidencias/anexo-a2-app-raiz.png) | Respuesta de la API en `/`: servicio `devops-u3-api` v1.0.0 en estado `running` |
+| A3 | ![A3](evidencias/anexo-a3-app-items.png) | Respuesta de `/api/items` con los 6 elementos del laboratorio |
+| A4 | ![A4](evidencias/anexo-a4-k8s-despliegue-manual.png) | Primer despliegue manual en Kubernetes con `kubectl apply` y `rollout status` |
+| A5 | ![A5](evidencias/anexo-a5-jenkins-credenciales.png) | Credenciales configuradas en Jenkins: DockerHub, kubeconfig, Snyk y SonarQube |
+| A6 | ![A6](evidencias/anexo-a6-jenkins-nuevo-pipeline.png) | Creación del trabajo `devops-u3` de tipo Pipeline en Jenkins |
 
 ## 8. Reflexión sobre eficiencia operativa
 
