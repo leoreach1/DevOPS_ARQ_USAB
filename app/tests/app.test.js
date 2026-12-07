@@ -10,7 +10,7 @@ describe('devops-u3-api', () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toMatchObject({
         service: 'devops-u3-api',
-        version: '1.0.0',
+        version: '1.1.0',
         status: 'running',
       });
       expect(new Date(res.body.timestamp).toString()).not.toBe('Invalid Date');
