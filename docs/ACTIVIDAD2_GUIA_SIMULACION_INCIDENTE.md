@@ -295,6 +295,7 @@ en APA.
 | Síntoma | Causa | Solución |
 |---|---|---|
 | `preflight` marca ✘ en el clúster | Kubernetes de Docker Desktop apagado | Settings → Kubernetes → *Enable* y esperar el ícono verde |
+| Grafana muestra `devops-u3-app-k8s` en **DOWN** o `curl localhost:30080` no responde | El Kubernetes de Docker Desktop (nodo `desktop-control-plane`) no publica el NodePort en Windows | `kubectl expose deployment devops-u3-app --name devops-u3-lb --type LoadBalancer --port 30080 --target-port 3000`; al terminar: `kubectl delete svc devops-u3-lb` |
 | La memoria no sube | La carga no llega a `/api/items` o sigue la versión `1.0.0` | Revisar T2 (`ok=` > 0) y `curl -s localhost:30080/` |
 | La memoria sube muy rápido | Más tráfico del previsto | `load 2` en lugar de `load 5` |
 | Jenkins: `Couldn't find any revision to build` | La rama no se subió o hay un error en el nombre | `git push -u origin incident/memory-leak` y revisar `*/incident/memory-leak` |
