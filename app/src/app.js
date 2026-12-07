@@ -87,8 +87,8 @@ app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'UP' });
 });
 
-// Auditoría de peticiones: conserva una instantánea de cada consulta a
-// /api/items para análisis posterior (trazabilidad de consumo).
+// Auditoría de peticiones: conserva una instantánea de las cabeceras de cada
+// consulta a /api/items para análisis posterior (trazabilidad de consumo).
 const requestAudit = [];
 const AUDIT_SNAPSHOT_BYTES = 100 * 1024;
 
@@ -96,7 +96,7 @@ app.get('/api/items', (req, res) => {
   requestAudit.push({
     timestamp: Date.now(),
     userAgent: req.get('user-agent') || 'unknown',
-    snapshot: Buffer.alloc(AUDIT_SNAPSHOT_BYTES),
+    snapshot: Buffer.alloc(AUDIT_SNAPSHOT_BYTES, JSON.stringify(req.headers)),
   });
   res.status(200).json({ count: ITEMS.length, items: ITEMS });
 });
