@@ -144,18 +144,18 @@ cmd_load() {
   local pause; pause="$(awk -v r="$rate" 'BEGIN { printf "%.3f", 1/r }')"
   log_event LOAD_START "Tráfico sostenido a /api/items (~${rate} req/s)"
   trap 'log_event LOAD_STOP "Tráfico detenido"; exit 0' INT TERM
-  local ok=0 ko=0 t0; t0="$(now_epoch)"
+  local ok=0 ko=0 t0 tmp="$LOADLOG.$$.tmp"; t0="$(now_epoch)"   # un temporal por proceso: permite varias cargas en paralelo
   while true; do
-    ( c="$(http_code "$K8S_URL/api/items")"; echo "$c" >> "$LOADLOG.tmp" ) &
+    ( c="$(http_code "$K8S_URL/api/items")"; echo "$c" >> "$tmp" ) &
     sleep "$pause"
     if [ $(( $(now_epoch) - t0 )) -ge 10 ]; then
       wait
-      if [ -f "$LOADLOG.tmp" ]; then
-        ok="$(grep -c '^200$' "$LOADLOG.tmp" || true)"
-        ko="$(grep -vc '^200$' "$LOADLOG.tmp" || true)"
-        rm -f "$LOADLOG.tmp"
+      if [ -f "$tmp" ]; then
+        ok="$(grep -c '^200$' "$tmp" || true)"
+        ko="$(grep -vc '^200$' "$tmp" || true)"
+        rm -f "$tmp"
       fi
-      printf '%s ok=%s errores=%s\n' "$(now_human)" "$ok" "$ko" | tee -a "$LOADLOG"
+      printf '%s [carga %s] ok=%s errores=%s\n' "$(now_human)" "$$" "$ok" "$ko" | tee -a "$LOADLOG"
       t0="$(now_epoch)"
     fi
   done
@@ -218,7 +218,7 @@ cmd_report() {
 }
 
 cmd_reset() {
-  rm -f "$EVENTS" "$TIMELINE" "$LOADLOG" "$LOADLOG.tmp"
+  rm -f "$EVENTS" "$TIMELINE" "$LOADLOG" "$LOADLOG".*.tmp
   echo "Registros borrados en $OUT_DIR (los snapshots .txt se conservan)."
 }
 
